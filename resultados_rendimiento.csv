@@ -1,0 +1,7 @@
+metrica,BFS (anchura),DFS (profundidad)
+tiempo_promedio_ms,0.5388,0.2462
+tiempo_std_ms,0.1897,0.0984
+memoria_pico_kb,8.93,3.74
+max_frontera,4,5
+nodos_expandidos,25,12
+pasos_solucion,11,11

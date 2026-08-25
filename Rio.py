@@ -11,7 +11,14 @@ class Rio(Entorno):
         # incializar pygame
         pygame.init()
         self.habla = pyttsx4.init()
-        self.habla.setProperty('voice', "spanish")
+        # "spanish" no es un id de voz valido en Windows (SAPI5) - hay que
+        # buscar entre las voces instaladas cual es la de español y usar
+        # su id real. Si no encuentra ninguna, sigue con la voz por defecto.
+        for voz in self.habla.getProperty('voices'):
+            nombre = voz.name.lower() if voz.name else ""
+            if "spanish" in nombre or "español" in nombre or "es-" in voz.id.lower():
+                self.habla.setProperty('voice', voz.id)
+                break
         self.habla.setProperty('rate', 150)
 
     def get_percepciones(self, agente, estado=None):
@@ -94,6 +101,9 @@ class Rio(Entorno):
         pygame.mixer.music.play(-1)
         sonido = True
         con_agente = False
+        camino_agente = []
+        paso_agente = 0
+        instruccion_hablada = False
 
         while not finalizado:
             # cargar imagenes de inicio
@@ -130,6 +140,9 @@ class Rio(Entorno):
 
             if con_agente:
                 ventana.blit(agente_img, (200, 40))
+                if paso_agente < len(agente.acciones):
+                    msg_agente = font.render(agente.acciones[paso_agente], True, negro)
+                    ventana.blit(msg_agente, [200, 110])
 
             # capturamos las coordenadas del cursor del mouse
             cursor = pygame.mouse.get_pos()
@@ -169,7 +182,7 @@ class Rio(Entorno):
             if 700 + 119 > cursor[0] > 700 and 45 + 36 > cursor[1] > 45:
                 ventana.blit(agente_btn1_img, (700, 20))
                 # si se hace click en el boton nuevo
-                if pygame.mouse.get_pressed() == (1, 0, 0):
+                if pygame.mouse.get_pressed() == (1, 0, 0) and not con_agente:
                     # mostramos a nuestro agente
                     ventana.blit(agente_img, (200, 40))
                     # llamamos a percibir, aqui debemos capturar
@@ -177,6 +190,9 @@ class Rio(Entorno):
                     # para que el programa agente resuelva el problema
                     # dejando la respuesta en el atributo acciones.
                     self.get_percepciones(agente, estado)
+                    camino_agente = agente.camino
+                    paso_agente = 0
+                    instruccion_hablada = False
                     con_agente = True
 
             # mostrar bote
@@ -301,7 +317,6 @@ class Rio(Entorno):
                                     else:
                                         personajes[i].x, personajes[i].y = x + 20, y - 50
                                         personajes[i].pos = 3
-                                    print(i, personajes[i].x, personajes[i].y)
 
                 # verificar si hay uno o dos personajes en el bote
                 if accion != [0, 0]:
@@ -354,13 +369,35 @@ class Rio(Entorno):
 
             pygame.display.update()
             clock.tick(25)
-            # ejecutamos las acciones del agente
+            # el agente dice cada instruccion una sola vez, y detecta
+            # solo (comparando el estado real del rio) cuando el jugador
+            # ya completo esa movida, para pasar a la siguiente
             if con_agente:
-                for respuesta in agente.acciones:
-                    self.habla.say(respuesta)
-                    print(respuesta)
-                self.habla.runAndWait()
-                con_agente = False
+                if paso_agente < len(agente.acciones):
+                    texto_actual = agente.acciones[paso_agente]
+
+                    if not instruccion_hablada:
+                        print(texto_actual)
+                        self.habla.say(texto_actual)
+                        self.habla.runAndWait()
+                        instruccion_hablada = True
+
+                    # si no hay camino (no se encontro solucion), o si
+                    # ya estamos en la ultima instruccion, no hay estado
+                    # siguiente que comparar: cerramos el modo agente
+                    if not camino_agente or paso_agente >= len(camino_agente) - 1:
+                        con_agente = False
+                        paso_agente = 0
+                        instruccion_hablada = False
+                    # para el resto, avanzamos solo si el jugador ya llevo
+                    # el estado real del juego al que pedia esa instruccion
+                    elif estado == camino_agente[paso_agente + 1]:
+                        paso_agente += 1
+                        instruccion_hablada = False
+                else:
+                    con_agente = False
+                    paso_agente = 0
+                    instruccion_hablada = False
 
         pygame.quit()
         quit()

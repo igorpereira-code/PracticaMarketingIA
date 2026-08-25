@@ -1,0 +1,20 @@
+\begin{table}[h]
+\centering
+\begin{tabular}{|l|c|c|}
+\hline
+\textbf{Metrica} & \textbf{BFS (anchura)} & \textbf{DFS (profundidad)} \\
+\hline
+Tiempo promedio (ms) & 0.5388 & 0.2462 \\
+\hline
+Memoria pico (KB) & 8.93 & 3.74 \\
+\hline
+Maximo de nodos en la frontera & 4 & 5 \\
+\hline
+Nodos expandidos & 25 & 12 \\
+\hline
+Pasos de la solucion & 11 & 11 \\
+\hline
+\end{tabular}
+\caption{Comparativa de rendimiento entre BFS y DFS}
+\label{tab:rendimiento}
+\end{table}
