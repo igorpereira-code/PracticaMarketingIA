@@ -27,6 +27,62 @@ class Rio(Entorno):
             agente.set_percepciones(list(estado))
         agente.programa()
 
+    def elegir_dificultad(self, ventana, font, fondo_img):
+        """
+        Pantalla simple de seleccion de dificultad, antes de arrancar el
+        juego. No usa imagenes nuevas (serian mas assets que pedir al
+        usuario): dibuja 3 botones con pygame.draw.rect + texto.
+        Devuelve (nombre, max_pistas) donde max_pistas es None para
+        pistas ilimitadas, o un entero con el limite.
+        """
+        opciones = [
+            ("FÁCIL", None, (90, 170, 90)),
+            ("MEDIO", 5, (200, 160, 60)),
+            ("DIFÍCIL", 2, (190, 70, 70)),
+        ]
+        font_titulo = pygame.font.SysFont(None, 40)
+        botones = []  # (rect, nombre, max_pistas)
+        ancho_boton, alto_boton = 260, 90
+        espacio = 40
+        total = len(opciones) * ancho_boton + (len(opciones) - 1) * espacio
+        x0 = (1280 - total) // 2
+        y0 = 280
+        for i, (nombre, limite, color) in enumerate(opciones):
+            rect = pygame.Rect(x0 + i * (ancho_boton + espacio), y0, ancho_boton, alto_boton)
+            botones.append((rect, nombre, limite, color))
+
+        clock = pygame.time.Clock()
+        while True:
+            for evento in pygame.event.get():
+                if evento.type == pygame.QUIT:
+                    pygame.quit()
+                    quit()
+
+            ventana.blit(fondo_img, (0, 0))
+            titulo = font_titulo.render("Elige la dificultad", True, (0, 0, 0))
+            ventana.blit(titulo, (1280 // 2 - titulo.get_width() // 2, 180))
+
+            cursor = pygame.mouse.get_pos()
+            click = pygame.mouse.get_pressed() == (1, 0, 0)
+
+            for rect, nombre, limite, color in botones:
+                hover = rect.collidepoint(cursor)
+                pygame.draw.rect(ventana, color, rect, border_radius=10)
+                if hover:
+                    pygame.draw.rect(ventana, (0, 0, 0), rect, width=3, border_radius=10)
+                    if click:
+                        pygame.display.update()
+                        return nombre, limite
+
+                texto_nombre = font.render(nombre, True, (255, 255, 255))
+                ventana.blit(texto_nombre, (rect.centerx - texto_nombre.get_width() // 2, rect.y + 20))
+                sub = "Pistas ilimitadas" if limite is None else f"{limite} pistas"
+                texto_sub = font.render(sub, True, (255, 255, 255))
+                ventana.blit(texto_sub, (rect.centerx - texto_sub.get_width() // 2, rect.y + 55))
+
+            pygame.display.update()
+            clock.tick(30)
+
     def ejecutar(self, agente):
         # definimos la ventana principal
         ancho = 1280
@@ -60,6 +116,13 @@ class Rio(Entorno):
         snd_victoria = pygame.mixer.Sound('sonido/sonido_ganador.wav')
 
         font = pygame.font.SysFont(None, 25)
+
+        # --- Parte 3 (niveles de dificultad): antes de arrancar el
+        # juego, el jugador elige cuantas pistas va a tener disponibles.
+        # 'max_pistas' queda en None para ilimitadas (facil), o con un
+        # numero entero como tope (medio/dificil).
+        _, max_pistas = self.elegir_dificultad(ventana, font, fondo_img)
+        pistas_usadas = 0
 
         x = (ancho * 0.1)
         y = (altura * 0.8)
@@ -171,6 +234,13 @@ class Rio(Entorno):
             msg_movidas = font.render("Movidas: " + str(num_movida), True, negro)
             ventana.blit(msg_movidas, [20, 80])
 
+            # --- Parte 3 (niveles de dificultad): mostramos cuantas
+            # pistas le quedan al jugador (o el simbolo de infinito si
+            # eligio modo facil).
+            texto_pistas = "∞" if max_pistas is None else f"{pistas_usadas}/{max_pistas}"
+            msg_pistas = font.render("Pistas: " + texto_pistas, True, negro)
+            ventana.blit(msg_pistas, [20, 110])
+
             # --- Parte 3 (pistas graduales): si el jugador ya llevo el
             # rio al estado que la pista pedia, la pista "se cumplio":
             # la ocultamos automaticamente para que no quede pegada en
@@ -232,28 +302,37 @@ class Rio(Entorno):
                 # bucle mientras el boton del mouse siga apretado.
                 click_actual = pygame.mouse.get_pressed() == (1, 0, 0)
                 if click_actual and not clic_agente_anterior:
-                    # mostramos a nuestro agente
                     ventana.blit(agente_img, (200, 40))
-                    # el agente percibe el estado REAL Y ACTUAL del rio
-                    # (no el inicial) y recalcula la solucion desde ahi.
-                    # Esto hace que la pista sea siempre correcta, incluso
-                    # si el jugador se desvio del camino que el agente
-                    # habia sugerido en una pista anterior.
-                    self.get_percepciones(agente, estado)
+
                     if estado == [0, 0, 0]:
                         instruccion_actual = "¡Ya llevaste a todos a salvo! No hace falta más ayuda."
                         estado_esperado_tras_pista = None
-                    elif agente.acciones:
-                        instruccion_actual = agente.acciones[0]
-                        # el segundo estado del camino (camino[0] es el
-                        # actual) es a donde debe llegar el rio si el
-                        # jugador aplica esta pista
-                        estado_esperado_tras_pista = (
-                            list(agente.camino[1]) if agente.camino and len(agente.camino) > 1 else None
-                        )
-                    else:
-                        instruccion_actual = "No encontré una solución desde este estado."
+                    # --- Parte 3 (niveles de dificultad): si ya se
+                    # agotaron las pistas de este nivel, avisamos sin
+                    # gastar ninguna mas ni volver a llamar al agente.
+                    elif max_pistas is not None and pistas_usadas >= max_pistas:
+                        instruccion_actual = "Ya usaste todas tus pistas para este nivel. ¡Tú puedes solo!"
                         estado_esperado_tras_pista = None
+                    else:
+                        # el agente percibe el estado REAL Y ACTUAL del
+                        # rio (no el inicial) y recalcula la solucion
+                        # desde ahi. Esto hace que la pista sea siempre
+                        # correcta, incluso si el jugador se desvio del
+                        # camino que el agente habia sugerido antes.
+                        self.get_percepciones(agente, estado)
+                        if agente.acciones:
+                            instruccion_actual = agente.acciones[0]
+                            # el segundo estado del camino (camino[0] es
+                            # el actual) es a donde debe llegar el rio
+                            # si el jugador aplica esta pista
+                            estado_esperado_tras_pista = (
+                                list(agente.camino[1]) if agente.camino and len(agente.camino) > 1 else None
+                            )
+                            pistas_usadas += 1
+                        else:
+                            instruccion_actual = "No encontré una solución desde este estado."
+                            estado_esperado_tras_pista = None
+
                     instruccion_hablada = False
                     con_agente = True
                 clic_agente_anterior = click_actual
@@ -282,26 +361,13 @@ class Rio(Entorno):
                     except Exception:
                         texto_explicacion = ""
 
-                # --- Subtitulo en pantalla (accesibilidad): se dibuja
-                # todos los frames que dure la pantalla de game over,
-                # para que alguien que no puede escuchar la voz tambien
-                # sepa que fue lo que salio mal. Se envuelve el texto en
-                # varias lineas porque no entra completo en el ancho de
-                # la ventana con una sola linea.
+                # --- Subtitulo en pantalla (accesibilidad)
                 if texto_explicacion:
                     y_sub = 470
                     for linea in textwrap.wrap(texto_explicacion, width=68):
                         ventana.blit(font.render(linea, True, negro), [130, y_sub])
                         y_sub += 24
 
-                # --- Narracion por voz. IMPORTANTE: self.habla.runAndWait()
-                # es una llamada BLOQUEANTE (congela el bucle del juego
-                # hasta que termina de hablar). Si hablaramos antes de
-                # refrescar pantalla, el jugador veria el GAME OVER recien
-                # cuando la voz termina. Por eso forzamos aqui un
-                # pygame.display.update() ANTES de hablar: asi la imagen
-                # y el subtitulo aparecen de inmediato, y la voz los
-                # acompaña en vez de retrasarlos.
                 if texto_explicacion and not explicacion_hablada:
                     explicacion_hablada = True
                     pygame.display.update()
@@ -329,9 +395,7 @@ class Rio(Entorno):
                 victoria = True
 
             # --- Parte 3: mostramos el puntaje mientras dure la pantalla
-            # de victoria (se redibuja cada frame, igual que el resto del
-            # HUD). Usamos asteriscos en vez de emoji: las fuentes de
-            # sistema no siempre traen el glifo de estrella unicode.
+            # de victoria \
             if victoria and pasos_optimos:
                 texto_estrellas = "*" * estrellas + "-" * (3 - estrellas)
                 msg_estrellas = font.render(
