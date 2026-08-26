@@ -1,0 +1,349 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------- Paquetes ----------
+\usepackage[spanish,es-tabla]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{fancyhdr}
+
+% ---------- Estilo de codigo ----------
+\lstset{
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{teal},
+    breaklines=true,
+    frame=single,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    backgroundcolor=\color{gray!5},
+    tabsize=4,
+    showstringspaces=false
+}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=blue,
+    citecolor=black
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{IA I -- Cruce del Río}
+\lhead{Universidad Católica Boliviana}
+\rfoot{\thepage}
+
+% ---------- Datos de portada ----------
+\title{
+    \vspace{-2cm}
+    \Large\textbf{Inteligencia Artificial} \\[0.3cm]
+    \large Práctica: Agente Inteligente para el Cruce del Río \\
+    \textbf{"Salvando a los Aldeanos"}
+}
+\author{
+    \textbf{Integrantes:} \\
+    {[NAZARET FABIANE CLAURE MARTINEZ]} \\
+    {[IGOR ALFREDO PEREIRA ROSADO]} \\
+    {[ARIANA AYLEN PITA VARGAS]} \\
+    {[MARIA JOSE SANDOVAL ORELLANA]} \\[0.5cm]
+    \textbf{Docente:} Msc. Víctor Rodríguez Estévez
+}
+\date{Fecha de entrega: 24 de agosto de 2026}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+\newpage
+
+\tableofcontents
+\newpage
+
+% ======================================================
+\section{Introducción}
+% ======================================================
+
+El problema del cruce del río (variante del clásico ``misioneros y caníbales'')
+es un caso de estudio tradicional en Inteligencia Artificial para introducir
+los conceptos de \textbf{representación de estados}, \textbf{funciones
+sucesoras} y \textbf{búsqueda en espacios de estados}. En esta práctica,
+el problema se presenta bajo la narrativa de aldeanos pacíficos y verdugos
+que deben cruzar un río sin que, en ninguna orilla, los verdugos superen en
+número a los pacíficos.
+
+Más allá del ejercicio algorítmico, el objetivo de la práctica fue construir
+un \textbf{agente asistente} capaz de percibir el estado real de un juego
+desarrollado en Pygame, planificar una solución mediante búsqueda en anchura
+(BFS), y comunicar esa solución a un jugador --pensado para niños-- mediante
+instrucciones en español, tanto en texto como por voz. Esto conecta la teoría
+de búsqueda no informada con un caso de uso concreto: convertir la salida de
+un algoritmo de búsqueda en una experiencia comprensible para un usuario sin
+conocimientos técnicos.
+
+% ======================================================
+\section{Desarrollo}
+% ======================================================
+
+\subsection{Representación del estado}
+
+El estado del problema se representa como una tripleta:
+\[
+    [\,p,\ v,\ b\,]
+\]
+donde $p$ es el número de pacíficos en la orilla izquierda (0--3), $v$ es el
+número de verdugos en la orilla izquierda (0--3), y $b \in \{0,1\}$ indica si
+el bote está en la orilla izquierda ($b=1$) o en la derecha ($b=0$). El
+estado inicial es $[3,3,1]$ (todos en la orilla izquierda, bote a la
+izquierda) y el estado meta es $[0,0,0]$.
+
+\subsection{Restricciones del problema}
+
+Un estado es válido si:
+\begin{itemize}
+    \item $0 \le p \le 3$ y $0 \le v \le 3$.
+    \item En la orilla izquierda, si hay pacíficos ($p>0$), estos no pueden
+    ser superados en número por los verdugos: no se permite $v > p > 0$.
+    \item La misma restricción aplica en la orilla derecha, calculada como
+    $p_{der} = 3-p$ y $v_{der} = 3-v$.
+\end{itemize}
+
+Esta validación se implementó en el método \texttt{pasa\_aa(e)} de la clase
+\texttt{AgenteMapu}, reutilizado tanto por la función sucesora como por el
+propio juego para decidir cuándo mostrar la pantalla de derrota.
+
+\subsection{Función sucesora}
+
+En lugar de generar dinámicamente todas las combinaciones posibles de
+pasajeros en cada estado, se optó por un enfoque más declarativo: se define
+una lista fija de los 5 movimientos posibles del bote (máximo 2 pasajeros
+por viaje):
+
+\begin{lstlisting}[language=Python, caption=Movimientos posibles del bote]
+MOVIMIENTOS = [(1, 0), (2, 0), (0, 1), (0, 2), (1, 1)]
+\end{lstlisting}
+
+donde cada tupla $(dp, dv)$ representa cuántos pacíficos y verdugos se
+mueven. Cada combinación se registra como una función sucesora independiente
+mediante \texttt{functools.partial}:
+
+\begin{lstlisting}[language=Python, caption=Registro de funciones sucesoras]
+for dp, dv in self.MOVIMIENTOS:
+    self.add_funcion(partial(self.mover, dp, dv))
+\end{lstlisting}
+
+El método \texttt{mover(dp, dv, e)} determina, según la posición del bote,
+cuántos pacíficos y verdugos hay disponibles para viajar en la orilla donde
+se encuentra el bote, calcula el estado resultante, y lo descarta (devolviendo
+el estado original sin cambios) si no hay suficientes personajes disponibles
+o si el estado resultante viola las restricciones del problema
+(\texttt{pasa\_aa}). Esta decisión de diseño --devolver el mismo estado en
+vez de \texttt{None} para movimientos inválidos-- simplifica la integración
+con el algoritmo de búsqueda genérico de \texttt{AgenteBuscador}, ya que el
+estado repetido queda automáticamente filtrado por la lista de visitados.
+
+\subsection{Algoritmo de búsqueda}
+
+La búsqueda se delega en la clase base \texttt{AgenteBuscador}, que
+implementa un algoritmo de búsqueda no informada genérico (anchura o
+profundidad, según la técnica configurada con \texttt{set\_tecnica}). El
+agente \texttt{AgenteMapu} se configura en modo \textbf{anchura (BFS)} para
+garantizar que la primera solución encontrada sea también la más corta en
+número de movimientos:
+
+\begin{lstlisting}[language=Python, caption=Configuracion de la tecnica de busqueda]
+self.set_tecnica("amplitud")
+\end{lstlisting}
+
+El bucle de búsqueda mantiene una frontera de caminos (no solo de estados),
+lo que permite recuperar directamente la secuencia completa de estados de la
+solución al alcanzar el estado meta, sin necesidad de reconstruir el camino
+mediante punteros a padres.
+
+\subsection{Generación de instrucciones}
+
+Una vez encontrado el camino óptimo, el método
+\texttt{obtener\_instrucciones(camino)} traduce cada transición entre
+estados consecutivos a una frase en español, distinguiendo si el
+movimiento fue hacia la derecha (``Lleva'') o de regreso hacia la izquierda
+(``Trae''), por ejemplo: \textit{``Lleva 2 verdugos a la derecha''} o
+\textit{``Trae 1 pacífico a la izquierda''}. Este texto es la base tanto de
+las instrucciones visuales como de la narración por voz mediante la
+biblioteca \texttt{pyttsx4}.
+
+\subsection{Integración con el juego y mejoras creativas}
+
+Sobre la base funcional del agente, se implementaron cuatro mejoras que
+buscan hacerlo no solo correcto, sino también más \textit{educativo},
+\textit{inteligente} e \textit{interactivo}:
+
+\begin{enumerate}
+    \item \textbf{Explicación de movimientos inválidos.} Se añadió el
+    método \texttt{explicar\_invalidez(estado)} en \texttt{AgenteMapu}, que
+    reutiliza la misma condición de \texttt{pasa\_aa} pero devuelve una
+    frase legible indicando \textit{cuál} orilla quedó desprotegida y por
+    cuántos verdugos de diferencia. Esta explicación se narra por voz y,
+    adicionalmente, se muestra como subtítulo en pantalla (usando
+    \texttt{textwrap} para partir el texto en varias líneas), de forma que
+    la información también llegue a un jugador que no pueda escuchar el
+    audio.
+
+    \item \textbf{Sistema de puntuación por estrellas.} Al iniciar la
+    partida se precalcula, con una instancia independiente del agente, el
+    número mínimo de movimientos de la solución óptima. Al llegar el
+    jugador al estado meta, se compara su número real de movimientos contra
+    ese óptimo y se le asignan de 1 a 3 estrellas según su eficiencia,
+    convirtiendo la solución del agente en una referencia de desempeño para
+    el jugador.
+
+    \item \textbf{Pistas graduales con replanificación.} En la versión
+    inicial, el botón "Agente" narraba la solución completa de una sola
+    vez. Se rediseñó este comportamiento para que cada clic entregue
+    \emph{únicamente el siguiente paso}, y --lo más relevante desde el
+    punto de vista de IA-- el agente \textbf{percibe el estado real del
+    juego en cada clic y recalcula la solución desde ahí}, en lugar de
+    seguir un plan fijo calculado al inicio. Esto significa que si el
+    jugador se desvía del camino sugerido, la siguiente pista sigue siendo
+    válida, porque proviene de una nueva búsqueda BFS ejecutada sobre el
+    estado actual real.
+
+    \item \textbf{Niveles de dificultad.} Se agregó una pantalla previa al
+    inicio del juego donde el jugador elige entre tres niveles --Fácil
+    (pistas ilimitadas), Medio (5 pistas) y Difícil (2 pistas)-- que limitan
+    cuántas veces puede recurrir al agente durante la partida, fomentando
+    que intente resolver el acertijo por su cuenta antes de pedir ayuda.
+\end{enumerate}
+
+% ======================================================
+\section{Resultados: análisis de rendimiento}
+% ======================================================
+
+Para cuantificar el comportamiento del agente, se instrumentó por separado
+(sin modificar la lógica original de \texttt{AgenteBuscador}) una réplica
+exacta del algoritmo de búsqueda, capaz de registrar tiempo de ejecución,
+memoria pico, tamaño máximo de la frontera y número de nodos expandidos,
+tanto para búsqueda en \textbf{anchura (BFS)} como en \textbf{profundidad
+(DFS)}. El tiempo se promedió sobre 200 corridas para reducir el ruido de
+medición, y la memoria se midió con \texttt{tracemalloc}.
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|l|c|c|}
+        \hline
+        \textbf{Métrica} & \textbf{BFS (anchura)} & \textbf{DFS (profundidad)} \\
+        \hline
+        Tiempo promedio (ms)              & 0.5388 & 0.2462 \\
+        \hline
+        Memoria pico (KB)                 & 8.93   & 3.74   \\
+        \hline
+        Máximo de nodos en la frontera     & 4      & 5      \\
+        \hline
+        Nodos expandidos                  & 25     & 12     \\
+        \hline
+        Pasos de la solución encontrada    & 11     & 11     \\
+        \hline
+    \end{tabular}
+    \caption{Comparativa de rendimiento entre BFS y DFS.}
+    \label{tab:rendimiento}
+\end{table}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\textwidth]{imagenes/grafico_rendimiento.png}
+    \caption{Comparación gráfica de tiempo de ejecución, memoria pico,
+    tamaño máximo de la frontera y pasos de la solución, entre BFS y DFS.}
+    \label{fig:rendimiento}
+\end{figure}
+
+\subsection{Análisis}
+
+Ambas técnicas encontraron una solución de \textbf{11 movimientos}, que
+corresponde al óptimo conocido para este problema con 3 pacíficos y 3
+verdugos. Esto es relevante porque, en este caso particular, DFS también
+encontró la solución más corta -- algo que \textbf{no está garantizado en
+general}: BFS es la técnica que asegura encontrar siempre la solución de
+menor profundidad, mientras que DFS puede retornar una solución más larga
+dependiendo del orden en que explore las ramas.
+
+En cuanto a recursos, DFS mostró menor tiempo de ejecución y menor memoria
+pico que BFS, lo cual es consistente con la teoría: BFS necesita mantener en
+memoria todos los nodos de un mismo nivel de profundidad antes de avanzar al
+siguiente, mientras que DFS solo mantiene una rama activa a la vez. Sin
+embargo, el espacio de estados de este problema es extremadamente pequeño
+(menos de 10 estados válidos), por lo que estas diferencias son marginales
+en términos absolutos (fracciones de milisegundo, unos pocos KB). El valor
+de esta comparación es más pedagógico que práctico: en problemas de mayor
+escala, la ventaja de BFS en optimalidad tiene un costo real en memoria que
+DFS no paga, y ese \textit{trade-off} es la lección principal que deja el
+experimento, más que la diferencia de rendimiento en sí.
+
+Un dato adicional respalda esta lectura: BFS expandió más del doble de nodos
+que DFS (25 contra 12) antes de encontrar la solución. Esto se debe a que
+BFS explora todos los caminos de una misma profundidad antes de avanzar al
+siguiente nivel, mientras que DFS, al profundizar primero por una sola rama,
+puede ``tropezar'' antes con una solución válida --aunque sin ninguna
+garantía de que sea la más corta en problemas más complejos que este.
+
+% ======================================================
+\section{Conclusiones}
+% ======================================================
+
+\begin{itemize}
+    \item Representar el problema como un espacio de estados con una
+    función sucesora bien definida permitió resolverlo de forma genérica
+    con el mismo motor de búsqueda (\texttt{AgenteBuscador}) que podría
+    usarse para otros problemas de planificación.
+
+    \item Elegir búsqueda en anchura garantiza la solución óptima en número
+    de movimientos, algo especialmente valioso en un contexto educativo,
+    donde mostrarle a un niño una solución innecesariamente larga podría
+    ser confuso o desalentador.
+
+    \item Separar la lógica de búsqueda (\texttt{AgenteMapu}) de la
+    interfaz gráfica (\texttt{Rio.py}) facilitó agregar funcionalidades
+    creativas --explicaciones, pistas, dificultad-- sin modificar el
+    algoritmo central, evidenciando el valor de una arquitectura con
+    responsabilidades separadas.
+
+    \item El mayor aprendizaje conceptual de la parte de rendimiento fue
+    confirmar en la práctica el \textit{trade-off} teórico entre BFS y
+    DFS: optimalidad garantizada contra menor consumo de memoria, aunque en
+    espacios de estados pequeños esta diferencia sea poco perceptible.
+
+    \item Como recomendación para trabajos futuros, valdría la pena
+    generalizar el problema a $N$ pacíficos y $N$ verdugos (actualmente
+    fijo en 3 y 3), lo que permitiría observar el crecimiento real de la
+    frontera de búsqueda y hacer más visible la diferencia de memoria entre
+    BFS y DFS.
+\end{itemize}
+
+% ======================================================
+\section{Anexos}
+% ======================================================
+
+\subsection{Estructura del código fuente}
+
+\begin{itemize}
+    \item \texttt{AgenteMapu.py}: implementación del agente (representación
+    del estado, función sucesora, generación de instrucciones y
+    explicaciones).
+    \item \texttt{Rio.py}: entorno del juego (Pygame), interfaz gráfica,
+    manejo de eventos, integración con el agente y con \texttt{pyttsx4}
+    para texto a voz.
+    \item \texttt{Bote.py} / \texttt{Personaje.py}: clases auxiliares para
+    representar visualmente el bote y los personajes.
+    \item \texttt{main.py}: punto de entrada del programa.
+    \item \texttt{analisis\_rendimiento.py}: script independiente para
+    medir y comparar el rendimiento de BFS y DFS (Parte 2).
+\end{itemize}
+
+El código fuente completo se entrega junto con este informe.
+
+\end{document}
