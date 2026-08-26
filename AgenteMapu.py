@@ -41,6 +41,35 @@ class AgenteMapu(AgenteBuscador):
         nuevo = [p + signo * dp, v + signo * dv, 1 - b]
         return nuevo if self.pasa_aa(nuevo) else e
 
+    def explicar_invalidez(self, estado):
+        """
+        Dado un estado (aunque sea invalido), devuelve una frase en
+        espanol explicando POR QUE los verdugos podrian hacerle algo a
+        los pacificos en alguna de las orillas. Se usa para la parte
+        educativa/creativa: en vez de solo mostrar "fin del juego",
+        el agente le explica al nino que fue lo que salio mal.
+        No modifica la logica de busqueda, solo reutiliza las mismas
+        reglas de pasa_aa() para dar una explicacion legible.
+        """
+        p, v, b = estado
+
+        if v > p > 0:
+            faltan = v - p
+            return (f"Cuidado: en la orilla izquierda quedaron {v} verdugos "
+                    f"y solo {p} pacífico{'s' if p != 1 else ''}. "
+                    f"Los verdugos superan a los pacíficos por {faltan}, "
+                    f"así que no es seguro dejarlos solos ahí.")
+
+        p_der, v_der = 3 - p, 3 - v
+        if v_der > p_der > 0:
+            faltan = v_der - p_der
+            return (f"Cuidado: en la orilla derecha quedaron {v_der} verdugos "
+                    f"y solo {p_der} pacífico{'s' if p_der != 1 else ''}. "
+                    f"Los verdugos superan a los pacíficos por {faltan}, "
+                    f"así que no es seguro dejarlos solos ahí.")
+
+        return None
+
     def obtener_instrucciones(self, camino):
         instrucciones = []
         for actual, siguiente in zip(camino, camino[1:]):

@@ -1,6 +1,7 @@
 from AgenteIA.Entorno import Entorno
 import pygame
 import pyttsx4
+import textwrap
 from Bote import Bote
 from Personaje import Personaje
 
@@ -105,6 +106,26 @@ class Rio(Entorno):
         paso_agente = 0
         instruccion_hablada = False
 
+        # --- Parte 3: precalculamos cuantas movidas necesita la solucion
+        # optima (BFS), SIN afectar el estado que ve el jugador, para
+        # poder calificar despues su desempeño con estrellas. Usamos una
+        # instancia aparte para no pisar agente.camino si el jugador luego
+        # pide una pista a mitad de partida.
+        texto_explicacion = ""
+        explicacion_hablada = False
+        pasos_optimos = None
+        estrellas = 0
+        try:
+            from AgenteMapu import AgenteMapu
+            agente_optimo = AgenteMapu()
+            agente_optimo.set_estado_inicial([3, 3, 1])
+            agente_optimo.set_estado_meta([0, 0, 0])
+            agente_optimo.programa()
+            if agente_optimo.camino:
+                pasos_optimos = len(agente_optimo.camino) - 1
+        except Exception:
+            pasos_optimos = None
+
         while not finalizado:
             # cargar imagenes de inicio
             # imagen de fondo
@@ -203,10 +224,73 @@ class Rio(Entorno):
                 ventana.blit(fin_img, (400, 250))
                 fin_juego = True
 
+                # --- Parte 3: el agente explica CUAL orilla quedo
+                # desprotegida. Como el estado queda "congelado" en cuanto
+                # fin_juego es True (el juego ya no permite mas jugadas),
+                # calculamos el texto una sola vez y lo guardamos para
+                # poder mostrarlo como subtitulo en cada frame.
+                if not texto_explicacion:
+                    try:
+                        texto_explicacion = agente.explicar_invalidez(estado) or ""
+                    except Exception:
+                        texto_explicacion = ""
+
+                # --- Subtitulo en pantalla (accesibilidad): se dibuja
+                # todos los frames que dure la pantalla de game over,
+                # para que alguien que no puede escuchar la voz tambien
+                # sepa que fue lo que salio mal. Se envuelve el texto en
+                # varias lineas porque no entra completo en el ancho de
+                # la ventana con una sola linea.
+                if texto_explicacion:
+                    y_sub = 470
+                    for linea in textwrap.wrap(texto_explicacion, width=68):
+                        ventana.blit(font.render(linea, True, negro), [130, y_sub])
+                        y_sub += 24
+
+                # --- Narracion por voz. IMPORTANTE: self.habla.runAndWait()
+                # es una llamada BLOQUEANTE (congela el bucle del juego
+                # hasta que termina de hablar). Si hablaramos antes de
+                # refrescar pantalla, el jugador veria el GAME OVER recien
+                # cuando la voz termina. Por eso forzamos aqui un
+                # pygame.display.update() ANTES de hablar: asi la imagen
+                # y el subtitulo aparecen de inmediato, y la voz los
+                # acompaña en vez de retrasarlos.
+                if texto_explicacion and not explicacion_hablada:
+                    explicacion_hablada = True
+                    pygame.display.update()
+                    if sonido:
+                        print(texto_explicacion)
+                        self.habla.say(texto_explicacion)
+                        self.habla.runAndWait()
+
             # verificar victoria
             if estado == [0, 0, 0] and accion == [0, 0]:
+                if not victoria and pasos_optimos:
+                    # --- Parte 3: calificamos al jugador comparando sus
+                    # movidas contra el optimo que calcula el propio
+                    # agente (BFS). 3 estrellas = igualo o mejoro el
+                    # optimo (por si el agente no encuentra el minimo
+                    # absoluto), 2 = se acerco bastante, 1 = lo logro
+                    # igual, que ya es un mérito para un jugador chico.
+                    if num_movida <= pasos_optimos:
+                        estrellas = 3
+                    elif num_movida <= pasos_optimos + 2:
+                        estrellas = 2
+                    else:
+                        estrellas = 1
                 ventana.blit(victoria_img, (400, 250))
                 victoria = True
+
+            # --- Parte 3: mostramos el puntaje mientras dure la pantalla
+            # de victoria (se redibuja cada frame, igual que el resto del
+            # HUD). Usamos asteriscos en vez de emoji: las fuentes de
+            # sistema no siempre traen el glifo de estrella unicode.
+            if victoria and pasos_optimos:
+                texto_estrellas = "*" * estrellas + "-" * (3 - estrellas)
+                msg_estrellas = font.render(
+                    f"{texto_estrellas}  ({num_movida} movidas, óptimo: {pasos_optimos})",
+                    True, negro)
+                ventana.blit(msg_estrellas, [400, 210])
 
             if not fin_juego and not victoria:
                 # verificar boton "GO"
