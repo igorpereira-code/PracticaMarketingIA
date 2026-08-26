@@ -114,7 +114,7 @@ class Rio(Entorno):
         # cargamos sonido
         snd_fin = pygame.mixer.Sound('sonido/sonido_fin.wav')
         snd_victoria = pygame.mixer.Sound('sonido/sonido_ganador.wav')
-
+        snd_exito = pygame.mixer.Sound('sonido/success.wav')
         font = pygame.font.SysFont(None, 25)
 
         # --- Parte 3 (niveles de dificultad): antes de arrancar el
@@ -179,7 +179,10 @@ class Rio(Entorno):
         # que se pidio la pista). Cuando el estado real del juego llega
         # ahi, sabemos que el jugador YA aplico la pista, y la ocultamos
         # automaticamente para que no quede pegada en pantalla.
+        # Apaga los parpadeos al cumplir la pista
         estado_esperado_tras_pista = None
+        for p in personajes:
+                    p.sugerido = False
 
         # --- Parte 3: precalculamos cuantas movidas necesita la solucion
         # optima (BFS), SIN afectar el estado que ve el jugador, para
@@ -325,6 +328,22 @@ class Rio(Entorno):
                             # el segundo estado del camino (camino[0] es
                             # el actual) es a donde debe llegar el rio
                             # si el jugador aplica esta pista
+                            dp, dv = agente.obtener_movimiento_sugerido()
+                            for p in personajes:
+                                p.sugerido = False
+                                
+                            pacificos_iluminados = 0
+                            verdugos_iluminados = 0
+                            
+                            for p in personajes:
+                                # p.pos es 0 o 1 cuando están en tierra. Verificamos si están en la orilla del bote
+                                if p.pos == pos_bote:
+                                    if p.personaje == 'P' and pacificos_iluminados < dp:
+                                        p.sugerido = True
+                                        pacificos_iluminados += 1
+                                    elif p.personaje == 'V' and verdugos_iluminados < dv:
+                                        p.sugerido = True
+                                        verdugos_iluminados += 1
                             estado_esperado_tras_pista = (
                                 list(agente.camino[1]) if agente.camino and len(agente.camino) > 1 else None
                             )
@@ -470,6 +489,9 @@ class Rio(Entorno):
                                     and pos_bote == 0:
                                 personajes[i].mover()
                                 if pygame.mouse.get_pressed() == (1, 0, 0):
+                                    if personajes[i].sugerido:
+                                        snd_exito.play()
+                                    personajes[i].sugerido = False
                                     if personajes[i].personaje == 'P':
                                         a += 1
                                     elif personajes[i].personaje == 'V':
@@ -493,6 +515,9 @@ class Rio(Entorno):
                             elif personajes[i].pos == 1 and personajes[i].izq_der == 'derecha' and pos_bote == 1:
                                 personajes[i].mover()
                                 if pygame.mouse.get_pressed() == (1, 0, 0):
+                                    if personajes[i].sugerido:
+                                        snd_exito.play()
+                                    personajes[i].sugerido = False
                                     if personajes[i].personaje == 'P':
                                         a += 1
                                     elif personajes[i].personaje == 'V':

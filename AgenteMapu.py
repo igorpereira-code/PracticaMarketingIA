@@ -104,3 +104,17 @@ class AgenteMapu(AgenteBuscador):
         else:
             self.camino = []
             self.acciones = ["No se encontró una solución."]
+
+
+    def obtener_movimiento_sugerido(self):
+            """
+            Devuelve una tupla (pacíficos_a_mover, verdugos_a_mover) 
+            basada en el primer paso de la solución encontrada.
+            """
+            if self.camino and len(self.camino) > 1:
+                actual = self.camino[0]
+                siguiente = self.camino[1]
+                dp = abs(actual[0] - siguiente[0])
+                dv = abs(actual[1] - siguiente[1])
+                return dp, dv
+            return 0, 0

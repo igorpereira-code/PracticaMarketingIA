@@ -1,3 +1,4 @@
+import time
 class Personaje:
 
     def __init__(self, x, y, x_mas, pos, personaje, izq_der, imagen1, imagen2, superficie):
@@ -14,9 +15,13 @@ class Personaje:
         self.superficie = superficie
         self. ancho = 40
         self.altura = 100
-
+        self.sugerido = False
     def mostrar(self):
-        self.superficie.blit(self.imagen1, (self.x, self.y))
+        if self.sugerido:
+            if int(time.time() * 3) % 2 == 0:
+                self.superficie.blit(self.imagen1, (self.x, self.y))
+        else:
+            self.superficie.blit(self.imagen1, (self.x, self.y))
 
     def mover(self):
         self.superficie.blit(self.image2, (self.x, self.y))
