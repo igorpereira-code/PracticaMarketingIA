@@ -67,6 +67,11 @@ class AgenteMapu(AgenteBuscador):
         camino = self.get_acciones()
 
         if camino and camino[-1] == self.get_estado_meta():
+            # guardamos el camino de ESTADOS ademas del texto, para que
+            # Rio.py pueda comparar el estado real del juego contra el
+            # estado que espera cada instruccion (paso a paso automatico)
+            self.camino = camino
             self.acciones = self.obtener_instrucciones(camino)
         else:
+            self.camino = []
             self.acciones = ["No se encontró una solución."]
