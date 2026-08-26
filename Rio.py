@@ -102,9 +102,21 @@ class Rio(Entorno):
         pygame.mixer.music.play(-1)
         sonido = True
         con_agente = False
-        camino_agente = []
-        paso_agente = 0
+        instruccion_actual = ""
         instruccion_hablada = False
+        # --- Parte 3 (pistas graduales): en vez de rastrear un indice
+        # 'paso_agente' que avanza solo, guardamos UNA sola instruccion
+        # a la vez (la que corresponde al estado actual) y detectamos el
+        # "flanco de subida" del click en el boton AGENTE (recien
+        # presionado, no "mientras esta presionado") para que cada click
+        # pida exactamente una pista nueva.
+        clic_agente_anterior = False
+        # Guarda a que estado deberia llegar el rio si el jugador sigue
+        # la pista actual (es decir, agente.camino[1] en el momento en
+        # que se pidio la pista). Cuando el estado real del juego llega
+        # ahi, sabemos que el jugador YA aplico la pista, y la ocultamos
+        # automaticamente para que no quede pegada en pantalla.
+        estado_esperado_tras_pista = None
 
         # --- Parte 3: precalculamos cuantas movidas necesita la solucion
         # optima (BFS), SIN afectar el estado que ve el jugador, para
@@ -159,10 +171,21 @@ class Rio(Entorno):
             msg_movidas = font.render("Movidas: " + str(num_movida), True, negro)
             ventana.blit(msg_movidas, [20, 80])
 
+            # --- Parte 3 (pistas graduales): si el jugador ya llevo el
+            # rio al estado que la pista pedia, la pista "se cumplio":
+            # la ocultamos automaticamente para que no quede pegada en
+            # pantalla mientras el jugador sigue jugando otras cosas.
+            if con_agente and estado_esperado_tras_pista is not None \
+                    and estado == estado_esperado_tras_pista:
+                con_agente = False
+                instruccion_actual = ""
+                instruccion_hablada = False
+                estado_esperado_tras_pista = None
+
             if con_agente:
                 ventana.blit(agente_img, (200, 40))
-                if paso_agente < len(agente.acciones):
-                    msg_agente = font.render(agente.acciones[paso_agente], True, negro)
+                if instruccion_actual:
+                    msg_agente = font.render(instruccion_actual, True, negro)
                     ventana.blit(msg_agente, [200, 110])
 
             # capturamos las coordenadas del cursor del mouse
@@ -198,23 +221,47 @@ class Rio(Entorno):
                     # reiniciamos el entorno rio y a los agentes
                     self.run()
 
-            # click para pedir recomendacion al agente
+            # click para pedir una pista al agente
             # verificamos si el cursor esta en el area del boton agente
             if 700 + 119 > cursor[0] > 700 and 45 + 36 > cursor[1] > 45:
                 ventana.blit(agente_btn1_img, (700, 20))
-                # si se hace click en el boton nuevo
-                if pygame.mouse.get_pressed() == (1, 0, 0) and not con_agente:
+                # --- Parte 3 (pistas graduales): detectamos el FLANCO de
+                # subida del click (recien presionado en ESTE frame, no
+                # "sigue presionado"). Asi, cada click pide exactamente
+                # una pista nueva, en vez de disparar la narracion en
+                # bucle mientras el boton del mouse siga apretado.
+                click_actual = pygame.mouse.get_pressed() == (1, 0, 0)
+                if click_actual and not clic_agente_anterior:
                     # mostramos a nuestro agente
                     ventana.blit(agente_img, (200, 40))
-                    # llamamos a percibir, aqui debemos capturar
-                    # el estado en el que se encuentra el problema
-                    # para que el programa agente resuelva el problema
-                    # dejando la respuesta en el atributo acciones.
+                    # el agente percibe el estado REAL Y ACTUAL del rio
+                    # (no el inicial) y recalcula la solucion desde ahi.
+                    # Esto hace que la pista sea siempre correcta, incluso
+                    # si el jugador se desvio del camino que el agente
+                    # habia sugerido en una pista anterior.
                     self.get_percepciones(agente, estado)
-                    camino_agente = agente.camino
-                    paso_agente = 0
+                    if estado == [0, 0, 0]:
+                        instruccion_actual = "¡Ya llevaste a todos a salvo! No hace falta más ayuda."
+                        estado_esperado_tras_pista = None
+                    elif agente.acciones:
+                        instruccion_actual = agente.acciones[0]
+                        # el segundo estado del camino (camino[0] es el
+                        # actual) es a donde debe llegar el rio si el
+                        # jugador aplica esta pista
+                        estado_esperado_tras_pista = (
+                            list(agente.camino[1]) if agente.camino and len(agente.camino) > 1 else None
+                        )
+                    else:
+                        instruccion_actual = "No encontré una solución desde este estado."
+                        estado_esperado_tras_pista = None
                     instruccion_hablada = False
                     con_agente = True
+                clic_agente_anterior = click_actual
+            else:
+                # si el cursor no esta sobre el boton, igual actualizamos
+                # el flanco por si el jugador solto el click fuera del
+                # boton (evita que quede "atascado" en True)
+                clic_agente_anterior = pygame.mouse.get_pressed() == (1, 0, 0)
 
             # mostrar bote
             ventana.blit(bote_img, (int(x), int(y)))
@@ -453,35 +500,18 @@ class Rio(Entorno):
 
             pygame.display.update()
             clock.tick(25)
-            # el agente dice cada instruccion una sola vez, y detecta
-            # solo (comparando el estado real del rio) cuando el jugador
-            # ya completo esa movida, para pasar a la siguiente
-            if con_agente:
-                if paso_agente < len(agente.acciones):
-                    texto_actual = agente.acciones[paso_agente]
-
-                    if not instruccion_hablada:
-                        print(texto_actual)
-                        self.habla.say(texto_actual)
-                        self.habla.runAndWait()
-                        instruccion_hablada = True
-
-                    # si no hay camino (no se encontro solucion), o si
-                    # ya estamos en la ultima instruccion, no hay estado
-                    # siguiente que comparar: cerramos el modo agente
-                    if not camino_agente or paso_agente >= len(camino_agente) - 1:
-                        con_agente = False
-                        paso_agente = 0
-                        instruccion_hablada = False
-                    # para el resto, avanzamos solo si el jugador ya llevo
-                    # el estado real del juego al que pedia esa instruccion
-                    elif estado == camino_agente[paso_agente + 1]:
-                        paso_agente += 1
-                        instruccion_hablada = False
-                else:
-                    con_agente = False
-                    paso_agente = 0
-                    instruccion_hablada = False
+            # --- Parte 3 (pistas graduales): 'instruccion_actual' guarda
+            # UNA sola pista (la que corresponde al ultimo click en
+            # AGENTE). Se habla una unica vez por pista; para escuchar el
+            # siguiente paso el jugador debe volver a presionar el boton,
+            # que recalculara la pista desde el estado real en ese
+            # momento (ver el handler del click, mas arriba).
+            if con_agente and instruccion_actual and not instruccion_hablada:
+                print(instruccion_actual)
+                if sonido:
+                    self.habla.say(instruccion_actual)
+                    self.habla.runAndWait()
+                instruccion_hablada = True
 
         pygame.quit()
         quit()
